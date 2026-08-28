@@ -1,0 +1,6 @@
+usertrap() in kernel/trap.c
+15. it represents the system call number SYS_open.
+user mode
+lw      a3,0(zero), a5
+it attempts to load a 32-bit value from virtual address zero, which is not mapped in the xv6 kernel page table.
+init, 1
