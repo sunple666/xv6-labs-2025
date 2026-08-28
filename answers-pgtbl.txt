@@ -1,0 +1,41 @@
+Page-table inspection
+=====================
+
+Sv39 divides a virtual address into three nine-bit page-table indices and a
+twelve-bit page offset.  A valid PTE with none of R, W, or X set points to a
+lower-level page table.  A valid PTE with any of R, W, or X set is a leaf and
+maps memory.  The permission value printed by pgtbltest is the low ten bits of
+the PTE: V=0x001, R=0x002, W=0x004, X=0x008, U=0x010, A=0x040, and D=0x080.
+
+The low virtual pages contain the process text, data, guard page, and stack.
+The text pages are user-readable and executable but not writable (for example,
+0x5b is V|R|X|U|A).  Writable data/stack pages are user-readable and writable
+but not executable (for example, 0xd7 is V|R|W|U|A|D).  An invalid zero PTE
+means that the virtual page has no mapping.  The physical page numbers are not
+consecutive because xv6 obtains pages independently from the allocator.
+
+At the high end of the address space, USYSCALL is a user-readable, read-only
+mapping that contains the process ID.  TRAPFRAME is readable and writable by
+the supervisor but lacks PTE_U, so user code cannot access it.  TRAMPOLINE is
+readable and executable by the supervisor and also lacks PTE_U.  USYSCALL,
+TRAPFRAME, and TRAMPOLINE occupy three consecutive pages immediately below
+MAXVA.
+
+Other system calls that could use USYSCALL
+==========================================
+
+Other immutable or frequently-read per-process values could be placed in the
+shared read-only page.  For example, getppid() could read a cached parent PID,
+and a coarse uptime or clock value could be maintained by the kernel in a
+read-only shared page.  Values that can change concurrently need an update
+protocol such as a sequence counter so user space cannot observe a torn update.
+
+vmprint leaf-page explanation
+=============================
+
+The low leaf entries correspond to the program text, data, guard page, and
+stack described above.  The high leaves are USYSCALL at MAXVA-3*PGSIZE,
+TRAPFRAME at MAXVA-2*PGSIZE, and TRAMPOLINE at MAXVA-PGSIZE.  Intermediate
+valid-only entries point to lower-level page-table pages and do not map user
+data themselves.  vmprint reports the same leaves as print_pgtbl, but also
+shows the level-2 and level-1 page-table pages needed to reach those leaves.
