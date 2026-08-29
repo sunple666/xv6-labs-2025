@@ -5,6 +5,7 @@
 //
 
 #include "types.h"
+#include "memlayout.h"
 #include "riscv.h"
 #include "defs.h"
 #include "param.h"
@@ -105,6 +106,91 @@ sys_close(void)
   myproc()->ofile[fd] = 0;
   fileclose(f);
   return 0;
+}
+
+uint64
+sys_mmap(void)
+{
+  uint64 wanted;
+  uint64 len;
+  uint64 offset;
+  uint64 size;
+  uint64 top;
+  uint64 addr;
+  int prot;
+  int flags;
+  struct file *f;
+  struct proc *p = myproc();
+  struct vma *slot = 0;
+
+  argaddr(0, &wanted);
+  argaddr(1, &len);
+  argint(2, &prot);
+  argint(3, &flags);
+  argaddr(5, &offset);
+  if(argfd(4, 0, &f) < 0)
+    return -1;
+  if(wanted != 0 || len == 0 || offset % PGSIZE)
+    return -1;
+  if(f->type != FD_INODE || f->readable == 0)
+    return -1;
+  if(flags != MAP_SHARED && flags != MAP_PRIVATE)
+    return -1;
+  if(prot & ~(PROT_READ | PROT_WRITE | PROT_EXEC))
+    return -1;
+  if(flags == MAP_SHARED && (prot & PROT_WRITE) && f->writable == 0)
+    return -1;
+
+  for(int i = 0; i < NVMA; i++){
+    if(p->vma[i].used == 0){
+      slot = &p->vma[i];
+      break;
+    }
+  }
+  if(slot == 0)
+    return -1;
+
+  size = PGROUNDUP(len);
+  if(size < len)
+    return -1;
+  top = TRAPFRAME;
+  for(;;){
+    int hit = 0;
+    if(top < size)
+      return -1;
+    addr = top - size;
+    if(addr < PGROUNDUP(p->sz))
+      return -1;
+    for(int i = 0; i < NVMA; i++){
+      if(p->vma[i].used && addr < p->vma[i].addr + p->vma[i].len &&
+         top > p->vma[i].addr){
+        top = p->vma[i].addr;
+        hit = 1;
+        break;
+      }
+    }
+    if(hit == 0)
+      break;
+  }
+
+  slot->used = 1;
+  slot->addr = addr;
+  slot->len = size;
+  slot->prot = prot;
+  slot->flags = flags;
+  slot->offset = offset;
+  slot->file = filedup(f);
+  return addr;
+}
+
+uint64
+sys_munmap(void)
+{
+  uint64 addr;
+  uint64 len;
+  argaddr(0, &addr);
+  argaddr(1, &len);
+  return vmaunmap(myproc(), addr, len);
 }
 
 uint64
